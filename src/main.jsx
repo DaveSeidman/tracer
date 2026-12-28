@@ -10,7 +10,9 @@ import { sample } from './sample'
 import './styles.css'
 
 const examples = ['github.com', 'wikipedia.org']
-const pagesDemo = import.meta.env.MODE === 'pages'
+const pagesBuild = import.meta.env.MODE === 'pages'
+const hostedApi = pagesBuild ? import.meta.env.VITE_TRACE_API_URL : ''
+const pagesDemo = pagesBuild && !hostedApi
 const localSetup = 'https://github.com/DaveSeidman/tracer#run-locally'
 
 function latency(hop) {
@@ -57,6 +59,30 @@ function HopRow({ hop, selected, isDestination, showLocation = true, onSelect })
   )
 }
 
+async function requestTrace(target) {
+  const endpoint = (hostedApi || '') + '/api/trace?target=' + encodeURIComponent(target)
+  const signal = AbortSignal.timeout(hostedApi ? 110_000 : 75_000)
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const response = await fetch(endpoint, { signal })
+      if (hostedApi && ([502, 503, 504].includes(response.status) ||
+          !response.headers.get('content-type')?.includes('application/json'))) {
+        throw new TypeError('Hosted service is warming up.')
+      }
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'The trace could not be completed.')
+      return data
+    } catch (error) {
+      const transient = error instanceof TypeError || signal.aborted
+      if (!hostedApi || !transient) throw error
+      if (attempt >= 6 || signal.aborted) {
+        throw new Error('The hosted tracer did not respond. Try again in a moment.')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+    }
+  }
+}
+
 function App() {
   const [target, setTarget] = useState('')
   const [result, setResult] = useState(null)
@@ -95,10 +121,7 @@ function App() {
     setBusy(true)
     setError('')
     try {
-      const response = await fetch('/api/trace?target=' + encodeURIComponent(value))
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'The trace could not be completed.')
-      setResult(data)
+      setResult(await requestTrace(value))
       setSelected(null)
       setExpandedLocations(new Set())
       hopList.current?.scrollTo({ top: 0 })
@@ -167,7 +190,7 @@ function App() {
                 </div>
               </>
             ) : <>
-              <p>See the path from your computer to any website.</p>
+              <p>{hostedApi ? 'Trace a website from Render’s Virginia network.' : 'See the path from your computer to any website.'}</p>
               <form className="search" onSubmit={runTrace} aria-busy={busy}>
                 <Globe2 className="search-icon" size={21} strokeWidth={1.7} aria-hidden="true" />
                 <input
@@ -194,7 +217,9 @@ function App() {
               {error
                 ? <p className="trace-error" role="alert" id="trace-error">{error}</p>
                 : busy
-                  ? <p className="trace-progress" role="status">Waiting for network hops. This can take up to a minute.</p>
+                  ? <p className="trace-progress" role="status">{hostedApi
+                    ? 'Waiting for hops. The shared tracer may need a minute to wake up.'
+                    : 'Waiting for network hops. This can take up to a minute.'}</p>
                   : <div className="examples">
                       <span>Try</span>
                       {examples.map((host) => (
@@ -284,10 +309,10 @@ function App() {
           <div>
             <button className="dialog-close" type="button" onClick={() => dialog.current.close()} aria-label="Close"><X size={20} /></button>
             <h2>How it works</h2>
-            {pagesDemo && <p>This demo uses an illustrative route. <a href={localSetup}>Run Route Atlas locally</a> to trace from your own computer.</p>}
+            {pagesBuild && <p>{hostedApi ? 'Live probes start in Render’s Virginia region.' : 'This demo uses an illustrative route.'} <a href={localSetup}>Run Route Atlas locally</a> to trace from your own computer.</p>}
             <p>Each hop is a device that replied along the path. RTT is the round-trip time for that reply.</p>
             <p>The globe uses approximate locations from <a href="https://ipwho.is/" target="_blank" rel="noreferrer">IP Whois</a> for public IPs and your internet connection. The list shows responding hops, including private addresses and replies without a mapped location.</p>
-            <p>The arrows and moving dot follow the outbound probes from your public IP to the destination IP. Drag to rotate, use the zoom buttons, and select a marker or hop to highlight it. Dashed arcs span replies without a mapped location. A timeout leaves a gap in the route.</p>
+            <p>The arrows and moving dot follow the outbound probes from the trace origin to the destination IP. Drag to rotate, use the zoom buttons, and select a marker or hop to highlight it. Dashed arcs span replies without a mapped location. A timeout leaves a gap in the route.</p>
           </div>
         </dialog>
       </div>

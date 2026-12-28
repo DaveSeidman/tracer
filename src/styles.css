@@ -71,7 +71,7 @@ a { color: inherit; }
 .legend-origin { background: #76dace; }
 .legend-hop { background: #3155b3; }
 .legend-destination { border: 1px solid #819ee8; box-shadow: inset 0 0 0 1px #0d2026; background: #3155b3; }
-.map-help { position: absolute; left: 300px; bottom: 19px; }
+.map-help { position: absolute; left: 361px; bottom: 19px; }
 .globe-panel.idle .map-help { left: 48px; }
 .map-tip { position: absolute; z-index: 5; left: 48px; bottom: 62px; width: min(238px, 75%); margin: 0; padding: 12px; border: 1px solid #486064; border-radius: 7px; background: #12282d; color: #e1eeeb; font-size: 12px; }
 .globe-error { display: grid; height: 100%; place-items: center; padding: 36px; color: #d5e9e5; text-align: center; font-size: 14px; }
@@ -131,7 +131,7 @@ a { color: inherit; }
   .app { width: calc(100% - 44px); }
   .map-heading { right: 22px; }
   .map-tools, .map-legend, .map-tip { left: 22px; }
-  .map-help { left: 274px; }
+  .map-help { left: 335px; }
   .globe-panel.idle .map-help { left: 22px; }
   .route-panel, .footer { width: 245px; }
 }

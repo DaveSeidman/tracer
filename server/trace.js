@@ -130,8 +130,8 @@ async function trace(host, hosted) {
 }
 
 export async function traceMiddleware(req, res, next, { origin } = {}) {
-  const url = new URL(req.url, 'http://localhost')
-  if (url.pathname !== '/api/trace') return next()
+  const url = URL.parse(req.url, 'http://localhost')
+  if (url?.pathname !== '/api/trace') return next()
   const hosted = Boolean(origin)
   function send(status, data, headers = {}) {
     res.writeHead(status, {

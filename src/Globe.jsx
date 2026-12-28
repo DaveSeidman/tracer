@@ -465,12 +465,15 @@ export default function Globe({ result, selected, onSelect }) {
   const [help, setHelp] = useState(false)
   const rotation = useRef({ direction: 1, azimuthSpeed: 0, polarSpeed: 0, resumeAt: 0, gesture: null })
   const mapped = result?.hops.filter((hop) => hop.location).length ?? 0
+  const originLabel = result?.sourceLabel ?? (result?.example ? 'Example origin' : 'Your IP')
   const markers = useMemo(() => {
     if (!result) return []
     const route = result.hops.filter((hop) => hop.location).map((hop) => ({
       ...hop.location, number: hop.number, destination: hop.ip === result.destination, label: hop.ip,
     }))
-    return result.source ? [{ ...result.source, number: 0, source: true, label: 'Origin' }, ...route] : route
+    return result.source ? [{
+      ...result.source, number: 0, source: true, label: result.sourceLabel ?? 'Origin',
+    }, ...route] : route
   }, [result])
 
   function zoom(factor) {
@@ -522,7 +525,7 @@ export default function Globe({ result, selected, onSelect }) {
             aria-pressed={selected === marker.number}
             onClick={() => onSelect(marker.number)}
           >
-            <span className="pin-tooltip">{marker.city || marker.label}</span>
+            <span className="pin-tooltip">{marker.source && result.sourceLabel ? marker.label : marker.city || marker.label}</span>
           </button>
         ))}
       </div>
@@ -534,8 +537,8 @@ export default function Globe({ result, selected, onSelect }) {
         </div>
         <button type="button" onClick={reset} title="Reset globe view" aria-label="Reset globe view"><Crosshair size={16} /></button>
       </div>
-      {result && <div className="map-legend" aria-label="Outbound direction from your IP through the hops to the destination IP">
-        <span><i className="legend-origin" /> Your IP</span>
+      {result && <div className="map-legend" aria-label={`Outbound direction from ${originLabel} through the hops to the destination IP`}>
+        <span><i className="legend-origin" /> {originLabel}</span>
         <span className="legend-arrow" aria-hidden="true">→</span>
         <span><i className="legend-hop" /> Hops</span>
         <span className="legend-arrow" aria-hidden="true">→</span>
