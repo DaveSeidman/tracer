@@ -130,19 +130,21 @@ function getGeography() {
   return geography
 }
 
-function arc(a, b) {
+function surfacePath(a, b) {
   const origin = vector(a, 1)
   const end = vector(b, 1)
   const angle = origin.angleTo(end)
   if (angle < 0.001) return null
   const axis = origin.clone().cross(end)
-  if (axis.lengthSq() < 1e-10) axis.crossVectors(origin, new Vector3(1, 0.2, 0))
+  if (axis.lengthSq() < 1e-10) {
+    axis.crossVectors(origin, Math.abs(origin.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0))
+  }
   axis.normalize()
-  const lift = Math.min(0.52, 0.055 + angle * 0.42)
-  return Array.from({ length: 49 }, (_, index) => {
-    const t = index / 48
-    return origin.clone().applyAxisAngle(axis, angle * t).multiplyScalar(radius + 0.017 + Math.sin(Math.PI * t) * lift)
-  })
+  // Match the globe's curvature, with just enough clearance for the line to render above the land.
+  const pathRadius = radius + 0.017
+  return Array.from({ length: 49 }, (_, index) =>
+    origin.clone().applyAxisAngle(axis, angle * index / 48).multiplyScalar(pathRadius),
+  )
 }
 
 function Geometry({ position }) {
@@ -161,7 +163,7 @@ function viewPosition(result, markers) {
   return center.setLength(cameraDistance)
 }
 
-function arcArrow(points) {
+function pathArrow(points) {
   const tip = points[29]
   const along = tip.clone().sub(points[28]).normalize()
   const side = tip.clone().normalize().cross(along)
@@ -226,8 +228,8 @@ function Earth({ result, selected, markers, markerLayer, controls, rotation }) {
     return markers.slice(1).flatMap((marker, index) => {
       const previous = markers[index]
       if (timeouts.some((hop) => hop.number > previous.number && hop.number < marker.number)) return []
-      const points = arc(previous, marker)
-      return points ? [{ points, arrowhead: arcArrow(points), number: marker.number, missing: marker.number - previous.number > 1 }] : []
+      const points = surfacePath(previous, marker)
+      return points ? [{ points, arrowhead: pathArrow(points), number: marker.number, missing: marker.number - previous.number > 1 }] : []
     })
   }, [markers, result])
 

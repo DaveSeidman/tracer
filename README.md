@@ -1,8 +1,8 @@
-# Route Atlas
+# Trace Route
 
-Route Atlas plots the hops from a traceroute to a website on an interactive React Three Fiber globe.
+Trace Route plots the hops from a traceroute to a website on an interactive React Three Fiber globe.
 
-[Open Route Atlas on GitHub Pages](https://daveseidman.github.io/tracer/). The public site runs live traces from a free Render service in Virginia. A request after a period of inactivity can take about a minute to wake the backend. Use the local app to trace from your own connection.
+[Open Trace Route on GitHub Pages](https://daveseidman.github.io/tracer/). The public site runs live traces from a free Render service in Virginia. A request after a period of inactivity can take about a minute to wake the backend. Use the local app to trace from your own connection.
 
 ## Run locally
 
@@ -21,7 +21,7 @@ To run the production build locally, use `npm run build` followed by `npm start`
 
 The Node server resolves the website to a public IPv4 destination and runs up to 24 hops. Arrows and a moving dot show the probes traveling outward from the trace origin toward the resolved destination IP. RTT measures a probe and its reply. Routing may differ in the opposite direction, and some routers may decline to reply.
 
-The server sends public hop IPs to [IP Whois](https://ipwho.is/) for approximate locations. It also uses that service to estimate the origin from the connection's public IP. The route list includes responding hops. The public service returns public IPs only and limits the number of traces on its shared instance. Dashed arcs span replies without a mapped location. Timeouts leave gaps in the route. Map geometry comes from [Natural Earth](https://www.naturalearthdata.com/) via World Atlas.
+The server sends public hop IPs to [IP Whois](https://ipwho.is/) for approximate locations. It also uses that service to estimate the origin from the connection's public IP. The route list includes responding hops. The public service returns public IPs only and limits the number of traces on its shared instance. Dashed paths span replies without a mapped location. Timeouts leave gaps in the route. Map geometry comes from [Natural Earth](https://www.naturalearthdata.com/) via World Atlas.
 
 ## Deploy the hosted app
 

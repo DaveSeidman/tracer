@@ -146,11 +146,11 @@ export async function traceMiddleware(req, res, next, { origin } = {}) {
   if (hosted) {
     res.setHeader('Vary', 'Origin')
     if (req.headers.origin !== origin) {
-      return send(403, { error: 'Open Route Atlas on GitHub Pages to run a hosted trace.' })
+      return send(403, { error: 'Open Trace Route on GitHub Pages to run a hosted trace.' })
     }
     res.setHeader('Access-Control-Allow-Origin', origin)
   } else if (!localHosts.includes(host) || req.headers['sec-fetch-site'] === 'cross-site' || req.headers.origin) {
-    return send(403, { error: 'Open Route Atlas on the local computer to run a trace.' })
+    return send(403, { error: 'Open Trace Route on the local computer to run a trace.' })
   }
   if (req.method !== 'GET') return send(405, { error: 'Use GET to run a trace.' })
   let target

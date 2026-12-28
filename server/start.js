@@ -27,4 +27,4 @@ createServer((req, res) => traceMiddleware(req, res, async () => {
     res.writeHead(404)
     res.end('File not found. Run npm run build before starting the app.')
   }
-})).listen(port, '127.0.0.1', () => console.log('Route Atlas at http://127.0.0.1:' + port))
+})).listen(port, '127.0.0.1', () => console.log('Trace Route at http://127.0.0.1:' + port))

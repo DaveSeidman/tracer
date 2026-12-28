@@ -15,4 +15,4 @@ createServer((req, res) => {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
     res.end('Not found')
   }, { origin })
-}).listen(port, '0.0.0.0', () => console.log('Route Atlas trace API listening on port ' + port))
+}).listen(port, '0.0.0.0', () => console.log('Trace Route trace API listening on port ' + port))

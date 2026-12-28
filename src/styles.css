@@ -30,8 +30,7 @@ a { color: inherit; }
 .about:hover { color: #fff; }
 
 .intro { text-align: center; padding: 21px 0 13px; }
-.intro h1 { margin: 0; font: 700 clamp(2.5rem, 5.4vw, 4.4rem)/1.04 var(--display); letter-spacing: -.078em; }
-.intro h1 span { color: var(--accent); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .intro > p { margin: 12px 0 22px; font-size: 16px; color: #b9cbc7; }
 .search { display: flex; align-items: center; gap: 13px; width: min(100%, 630px); margin: 0 auto; padding: 6px 6px 6px 16px; text-align: left; background: #fff; border: 1px solid #dedfd7; border-radius: 13px; box-shadow: 0 4px 15px #2d321109; }
 .search:focus-within { border-color: #6f8ad0; box-shadow: 0 0 0 3px #274a9f45; }
@@ -140,7 +139,7 @@ a { color: inherit; }
   .header { height: 60px; }
   .intro { padding-top: 23px; }
   .intro > p { font-size: 14px; }
-  .workspace { padding: max(311px, calc(80svh - 254px)) 0 10px; }
+  .workspace { padding: max(357px, calc(80svh - 208px)) 0 10px; }
   .route-panel { width: 100%; height: auto; max-height: 540px; }
   .hop-list { min-height: 92px; }
   .footer { width: auto; padding-bottom: 19px; }

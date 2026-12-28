@@ -167,9 +167,9 @@ function App() {
       <Globe result={result} selected={selected} onSelect={selectFromMap} />
       <div className="app">
         <header className="header">
-          <a className="brand" href={import.meta.env.BASE_URL} aria-label="Route Atlas home">
+          <a className="brand" href={import.meta.env.BASE_URL} aria-label="Trace Route home">
             <span className="brand-icon"><Route size={19} strokeWidth={2.2} /></span>
-            <span>Route Atlas</span>
+            <span>Trace Route</span>
           </a>
           <button className="about" type="button" onClick={() => dialog.current.showModal()}>
             <CircleHelp size={16} /> <span>How it works</span>
@@ -178,7 +178,7 @@ function App() {
 
         <main>
           <section className="intro" aria-labelledby="intro-title">
-            <h1 id="intro-title">Follow the packet<span>.</span></h1>
+            <h1 id="intro-title" className="visually-hidden">Trace Route</h1>
             {pagesDemo ? (
               <>
                 <p>Explore an example network route on the 3D globe.</p>
@@ -309,10 +309,10 @@ function App() {
           <div>
             <button className="dialog-close" type="button" onClick={() => dialog.current.close()} aria-label="Close"><X size={20} /></button>
             <h2>How it works</h2>
-            {pagesBuild && <p>{hostedApi ? 'Live probes start in Render’s Virginia region.' : 'This demo uses an illustrative route.'} <a href={localSetup}>Run Route Atlas locally</a> to trace from your own computer.</p>}
+            {pagesBuild && <p>{hostedApi ? 'Live probes start in Render’s Virginia region.' : 'This demo uses an illustrative route.'} <a href={localSetup}>Run Trace Route locally</a> to trace from your own computer.</p>}
             <p>Each hop is a device that replied along the path. RTT is the round-trip time for that reply.</p>
             <p>The globe uses approximate locations from <a href="https://ipwho.is/" target="_blank" rel="noreferrer">IP Whois</a> for public IPs and your internet connection. The list shows responding hops, including private addresses and replies without a mapped location.</p>
-            <p>The arrows and moving dot follow the outbound probes from the trace origin to the destination IP. Drag to rotate, use the zoom buttons, and select a marker or hop to highlight it. Dashed arcs span replies without a mapped location. A timeout leaves a gap in the route.</p>
+            <p>The arrows and moving dot follow the outbound probes from the trace origin to the destination IP. Drag to rotate, use the zoom buttons, and select a marker or hop to highlight it. Dashed paths span replies without a mapped location. A timeout leaves a gap in the route.</p>
           </div>
         </dialog>
       </div>
