@@ -157,9 +157,13 @@ function Geometry({ position }) {
 
 function viewPosition(result, markers) {
   if (result?.example || !markers.length) return vector(defaultView, cameraDistance)
-  const center = new Vector3()
-  for (const marker of markers) center.add(vector(marker, 1))
-  if (center.length() < 0.25) return vector(markers[0], cameraDistance)
+  const start = vector(markers[0], 1)
+  const end = vector(markers.at(-1), 1)
+  const center = start.clone().add(end)
+  if (center.lengthSq() < 0.0625) {
+    if (markers.length > 2) return vector(markers[Math.floor(markers.length / 2)], cameraDistance)
+    return start.setLength(cameraDistance)
+  }
   return center.setLength(cameraDistance)
 }
 
@@ -209,9 +213,9 @@ function RoutePulse({ segments, allowMotion }) {
   })
 
   return (
-    <mesh ref={pulse} visible={false}>
+    <mesh ref={pulse} visible={false} renderOrder={13}>
       <sphereGeometry args={[0.022, 12, 8]} />
-      <meshBasicMaterial color="#abc4ff" toneMapped={false} />
+      <meshBasicMaterial color="#abc4ff" toneMapped={false} transparent depthWrite={false} />
     </mesh>
   )
 }
@@ -223,15 +227,17 @@ function Earth({ result, selected, markers, markerLayer, controls, rotation }) {
   const spherical = useMemo(() => new Spherical(), [])
   const [allowMotion, setAllowMotion] = useState(false)
   const segments = useMemo(() => {
-    if (!result) return []
-    const timeouts = result.hops.filter((hop) => !hop.ip)
     return markers.slice(1).flatMap((marker, index) => {
       const previous = markers[index]
-      if (timeouts.some((hop) => hop.number > previous.number && hop.number < marker.number)) return []
       const points = surfacePath(previous, marker)
-      return points ? [{ points, arrowhead: pathArrow(points), number: marker.number, missing: marker.number - previous.number > 1 }] : []
+      return points ? [{
+        points,
+        arrowhead: pathArrow(points),
+        number: marker.number,
+        estimated: marker.number - previous.number > 1,
+      }] : []
     })
-  }, [markers, result])
+  }, [markers])
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -425,11 +431,34 @@ function Earth({ result, selected, markers, markerLayer, controls, rotation }) {
         <sphereGeometry args={[radius + 0.008, 96, 64]} />
         <meshBasicMaterial map={honeycomb} alphaMap={landMask} transparent depthWrite={false} />
       </mesh>
-      {segments.map(({ points, arrowhead, number, missing }) => (
+      {segments.map(({ points, arrowhead, number, estimated }) => (
         <group key={number}>
-          <Line points={points} color="#1b3e9d" lineWidth={5} transparent opacity={0.17} />
-          <Line points={points} color="#3155b3" lineWidth={1.65} dashed={missing} dashSize={0.035} gapSize={0.021} />
-          {points[0].distanceTo(points.at(-1)) > 0.11 && <Line points={arrowhead} color="#89a5ed" lineWidth={1.7} />}
+          <Line
+            points={points}
+            color="#244bac"
+            lineWidth={6}
+            transparent
+            opacity={0.33}
+            depthWrite={false}
+            renderOrder={10}
+            dashed={estimated}
+            dashSize={0.05}
+            gapSize={0.026}
+          />
+          <Line
+            points={points}
+            color={estimated ? '#7095eb' : '#567ed9'}
+            lineWidth={2.3}
+            transparent
+            depthWrite={false}
+            renderOrder={11}
+            dashed={estimated}
+            dashSize={0.05}
+            gapSize={0.026}
+          />
+          {points[0].distanceTo(points.at(-1)) > 0.11 && (
+            <Line points={arrowhead} color="#a8c0f6" lineWidth={1.9} transparent depthWrite={false} renderOrder={12} />
+          )}
         </group>
       ))}
       <RoutePulse segments={segments} allowMotion={allowMotion} />
@@ -548,7 +577,7 @@ export default function Globe({ result, selected, onSelect }) {
       </div>}
       <button className="map-help" type="button" onClick={() => setHelp(!help)} aria-expanded={help} aria-label="Globe controls help"><CircleHelp size={17} /></button>
       {help && <p className="map-tip">Drag to rotate and use + or − to zoom. {result
-        ? 'Arrows show the outbound path. Timeouts leave gaps.'
+        ? 'Arrows show the outbound path. Dashed links estimate the path between mapped hops.'
         : 'The globe rotates slowly when no route is displayed.'}</p>}
     </section>
   )

@@ -312,7 +312,7 @@ function App() {
             {pagesBuild && <p>{hostedApi ? 'Live probes start in Render’s Virginia region.' : 'This demo uses an illustrative route.'} <a href={localSetup}>Run Trace Route locally</a> to trace from your own computer.</p>}
             <p>Each hop is a device that replied along the path. RTT is the round-trip time for that reply.</p>
             <p>The globe uses approximate locations from <a href="https://ipwho.is/" target="_blank" rel="noreferrer">IP Whois</a> for public IPs and your internet connection. The list shows responding hops, including private addresses and replies without a mapped location.</p>
-            <p>The arrows and moving dot follow the outbound probes from the trace origin to the destination IP. Drag to rotate, use the zoom buttons, and select a marker or hop to highlight it. Dashed paths span replies without a mapped location. A timeout leaves a gap in the route.</p>
+            <p>The arrows and moving dot follow the outbound probes from the trace origin to the destination IP. Drag to rotate, use the zoom buttons, and select a marker or hop to highlight it. Dashed lines estimate the path across hops with no mapped location. The lines connect known points along the globe’s surface.</p>
           </div>
         </dialog>
       </div>
