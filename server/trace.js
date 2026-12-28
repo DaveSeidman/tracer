@@ -7,6 +7,9 @@ const run = promisify(execFile)
 const maxHops = 24
 const cache = new Map()
 let activeTrace = false
+const hostedStarts = []
+const hostedWindow = 60_000
+const hostedLimit = 6
 
 function isPublic(ip) {
   return ipaddr.isValid(ip) && ipaddr.process(ip).range() === 'unicast'
@@ -68,7 +71,7 @@ async function locate(ip = '') {
   }
 }
 
-async function trace(host) {
+async function trace(host, hosted) {
   const started = Date.now()
   let destination
   try {
@@ -82,14 +85,16 @@ async function trace(host) {
   const command = windows ? 'tracert.exe' : process.platform === 'darwin' ? '/usr/sbin/traceroute' : 'traceroute'
   const args = windows
     ? ['-4', '-d', '-h', String(maxHops), '-w', '800', destination]
-    : ['-n', '-I', '-q', '1', '-w', '1', '-m', String(maxHops), destination]
+    : hosted
+      ? ['-n', '-N', '1', '-q', '1', '-w', '1', '-m', String(maxHops), destination]
+      : ['-n', '-I', '-q', '1', '-w', '1', '-m', String(maxHops), destination]
   const options = { timeout: 65000, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } }
   const sourceLookup = locate()
   let output
   try {
     output = (await run(command, args, options)).stdout
   } catch (error) {
-    if (!windows && process.platform !== 'darwin' && error.code !== 'ENOENT' && !error.killed && !parseTrace(error.stdout ?? '').length) {
+    if (!hosted && !windows && process.platform !== 'darwin' && error.code !== 'ENOENT' && !error.killed && !parseTrace(error.stdout ?? '').length) {
       try {
         output = (await run(command, args.filter((arg) => arg !== '-I'), options)).stdout
       } catch (fallback) {
@@ -106,28 +111,45 @@ async function trace(host) {
 
   const hops = parseTrace(output)
   if (!hops.length) throw new Error('The system returned no traceroute results.')
+  if (hosted && !hops.some((hop) => hop.status === 'public')) {
+    throw new Error('No public hops replied to the trace from Render. Try another destination.')
+  }
   const addresses = [...new Set(hops.filter((hop) => hop.status === 'public').map((hop) => hop.ip))]
   const locations = new Map(await Promise.all(addresses.map(async (ip) => [ip, await locate(ip)])))
   return {
     host,
     destination,
-    source: await sourceLookup,
+    source: await sourceLookup ?? (hosted ? { lat: 37.5, lng: -78.8, region: 'Virginia', country: 'US' } : null),
+    ...(hosted && { sourceLabel: 'Render · Virginia' }),
     reached: hops.some((hop) => hop.ip === destination),
     duration: Date.now() - started,
-    hops: hops.map((hop) => ({ ...hop, location: locations.get(hop.ip) ?? null })),
+    hops: hops
+      .filter((hop) => !hosted || hop.status !== 'private')
+      .map((hop) => ({ ...hop, location: locations.get(hop.ip) ?? null })),
   }
 }
 
-export async function traceMiddleware(req, res, next) {
+export async function traceMiddleware(req, res, next, { origin } = {}) {
   const url = new URL(req.url, 'http://localhost')
   if (url.pathname !== '/api/trace') return next()
-  function send(status, data) {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+  const hosted = Boolean(origin)
+  function send(status, data, headers = {}) {
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...headers,
+    })
     res.end(JSON.stringify(data))
   }
   const localHosts = ['localhost', '127.0.0.1', '[::1]']
   const host = URL.canParse('http://' + req.headers.host) ? new URL('http://' + req.headers.host).hostname : ''
-  if (!localHosts.includes(host) || req.headers['sec-fetch-site'] === 'cross-site' || req.headers.origin) {
+  if (hosted) {
+    res.setHeader('Vary', 'Origin')
+    if (req.headers.origin !== origin) {
+      return send(403, { error: 'Open Route Atlas on GitHub Pages to run a hosted trace.' })
+    }
+    res.setHeader('Access-Control-Allow-Origin', origin)
+  } else if (!localHosts.includes(host) || req.headers['sec-fetch-site'] === 'cross-site' || req.headers.origin) {
     return send(403, { error: 'Open Route Atlas on the local computer to run a trace.' })
   }
   if (req.method !== 'GET') return send(405, { error: 'Use GET to run a trace.' })
@@ -138,9 +160,18 @@ export async function traceMiddleware(req, res, next) {
     return send(400, { error: 'Enter a valid website or public IPv4 address.' })
   }
   if (activeTrace) return send(429, { error: 'A trace is already running. Try again when it finishes.' })
+  if (hosted) {
+    const now = Date.now()
+    while (hostedStarts.length && now - hostedStarts[0] >= hostedWindow) hostedStarts.shift()
+    if (hostedStarts.length >= hostedLimit) {
+      const retryAfter = Math.ceil((hostedStarts[0] + hostedWindow - now) / 1000)
+      return send(429, { error: 'The shared tracer has reached its limit. Try again in a minute.' }, { 'Retry-After': retryAfter })
+    }
+    hostedStarts.push(now)
+  }
   activeTrace = true
   try {
-    send(200, await trace(target))
+    send(200, await trace(target, hosted))
   } catch (error) {
     send(422, { error: error.message })
   } finally {
