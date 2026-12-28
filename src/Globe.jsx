@@ -1,9 +1,9 @@
-import { Component, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Line, MeshTransmissionMaterial, OrbitControls } from '@react-three/drei'
 import { geoEquirectangular, geoPath } from 'd3-geo'
-import { CircleHelp, Crosshair, Minus, Plus } from 'lucide-react'
-import { CanvasTexture, RepeatWrapping, Spherical, SRGBColorSpace, Vector3 } from 'three'
+import { CircleHelp, Crosshair, Minus, Plus, ScanLine, Square } from 'lucide-react'
+import { CanvasTexture, Quaternion, RepeatWrapping, Spherical, SRGBColorSpace, Vector3 } from 'three'
 import { feature } from 'topojson-client'
 import atlas from 'world-atlas/land-110m.json'
 
@@ -15,6 +15,9 @@ const cameraDistance = 6.75
 const idleRotationSpeed = 2 * toRadians
 const zoomResumeDelay = 1800
 const momentumEase = 0.52
+const followMinAngle = 0.55
+const followLeadIn = 1.15
+const followFinish = 0.85
 
 function pauseAfterZoom(rotation) {
   rotation.azimuthSpeed = 0
@@ -175,14 +178,18 @@ function pathArrow(points) {
   return [tail.clone().addScaledVector(side, 0.017), tip, tail.clone().addScaledVector(side, -0.017)]
 }
 
-function RoutePulse({ segments, allowMotion }) {
+function RoutePulse({ segments, allowMotion, following, stopFollowing, controls }) {
   const pulse = useRef(null)
   const elapsed = useRef(0)
-  const { invalidate } = useThree()
-  const trail = useMemo(() => segments.map(({ points }) => {
-    const length = points[0].distanceTo(points.at(-1))
-    return { points, duration: Math.max(0.32, length * 1.7) }
-  }), [segments])
+  const { camera, invalidate } = useThree()
+  const turn = useMemo(() => new Quaternion(), [])
+  const neutralTurn = useMemo(() => new Quaternion(), [])
+  const cameraDirection = useMemo(() => new Vector3(), [])
+  const packetDirection = useMemo(() => new Vector3(), [])
+  const trail = useMemo(() => segments.map(({ points, angle }) => ({
+    points,
+    duration: Math.max(0.32, angle * 3),
+  })), [segments])
   const duration = trail.reduce((total, segment) => total + segment.duration, 0)
 
   useEffect(() => {
@@ -190,27 +197,49 @@ function RoutePulse({ segments, allowMotion }) {
     invalidate()
   }, [trail, invalidate])
 
+  useEffect(() => {
+    elapsed.current = following ? -followLeadIn : Math.max(0, elapsed.current)
+    invalidate()
+  }, [following, invalidate])
+
   useFrame((_, delta) => {
     if (!pulse.current) return
     if (!allowMotion || !duration) {
       pulse.current.visible = false
       return
     }
-    elapsed.current = (elapsed.current + Math.min(delta, 0.05)) % (duration + 0.7)
-    let position = elapsed.current
-    const segment = trail.find((candidate) => {
-      if (position < candidate.duration) return true
+
+    const dt = Math.min(delta, 0.05)
+    elapsed.current += dt
+    if (!following) elapsed.current %= duration + 0.7
+    let position = following ? Math.max(0, Math.min(duration, elapsed.current)) : elapsed.current
+    const segment = trail.find((candidate, index) => {
+      if (position < candidate.duration || (following && index === trail.length - 1)) return true
       position -= candidate.duration
       return false
     })
     pulse.current.visible = Boolean(segment)
     if (segment) {
-      const index = (position / segment.duration) * (segment.points.length - 1)
+      const last = segment.points.length - 1
+      const index = Math.min(last, (position / segment.duration) * last)
       const lower = Math.floor(index)
-      pulse.current.position.lerpVectors(segment.points[lower], segment.points[Math.min(lower + 1, segment.points.length - 1)], index - lower)
+      pulse.current.position.lerpVectors(segment.points[lower], segment.points[Math.min(lower + 1, last)], index - lower)
+    }
+
+    const orbit = controls.current
+    if (following && segment && orbit) {
+      cameraDirection.copy(camera.position).sub(orbit.target)
+      const distance = cameraDirection.length()
+      cameraDirection.normalize()
+      packetDirection.copy(pulse.current.position).normalize()
+      turn.setFromUnitVectors(cameraDirection, packetDirection)
+      turn.slerp(neutralTurn, Math.exp(-dt / 0.26))
+      camera.position.copy(cameraDirection.applyQuaternion(turn).multiplyScalar(distance).add(orbit.target))
+      orbit.update()
+      if (elapsed.current >= duration + followFinish) stopFollowing()
     }
     invalidate()
-  })
+  }, -0.5)
 
   return (
     <mesh ref={pulse} visible={false} renderOrder={13}>
@@ -220,32 +249,11 @@ function RoutePulse({ segments, allowMotion }) {
   )
 }
 
-function Earth({ result, selected, markers, markerLayer, controls, rotation }) {
+function Earth({ result, selected, markers, markerLayer, controls, rotation, segments, allowMotion, following, stopFollowing }) {
   const { landMask, honeycomb, borders, grid } = useMemo(getGeography, [])
   const { camera, invalidate, size } = useThree()
   const projected = useMemo(() => new Vector3(), [])
   const spherical = useMemo(() => new Spherical(), [])
-  const [allowMotion, setAllowMotion] = useState(false)
-  const segments = useMemo(() => {
-    return markers.slice(1).flatMap((marker, index) => {
-      const previous = markers[index]
-      const points = surfacePath(previous, marker)
-      return points ? [{
-        points,
-        arrowhead: pathArrow(points),
-        number: marker.number,
-        estimated: marker.number - previous.number > 1,
-      }] : []
-    })
-  }, [markers])
-
-  useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setAllowMotion(!preference.matches)
-    update()
-    preference.addEventListener('change', update)
-    return () => preference.removeEventListener('change', update)
-  }, [])
 
   useEffect(() => {
     invalidate()
@@ -273,6 +281,7 @@ function Earth({ result, selected, markers, markerLayer, controls, rotation }) {
   useEffect(() => {
     const marker = markers.find(({ number }) => number === selected)
     if (marker) {
+      stopFollowing()
       const direction = vector(marker, 1)
       if (camera.position.clone().normalize().dot(direction) < 0.45) {
         camera.position.copy(direction.multiplyScalar(camera.position.length()))
@@ -280,9 +289,10 @@ function Earth({ result, selected, markers, markerLayer, controls, rotation }) {
         invalidate()
       }
     }
-  }, [selected, markers, camera, controls, invalidate])
+  }, [selected, markers, camera, controls, invalidate, stopFollowing])
 
   function startOrbit() {
+    stopFollowing()
     const orbit = controls.current
     const movement = rotation.current
     if (!orbit) return
@@ -461,7 +471,7 @@ function Earth({ result, selected, markers, markerLayer, controls, rotation }) {
           )}
         </group>
       ))}
-      <RoutePulse segments={segments} allowMotion={allowMotion} />
+      <RoutePulse segments={segments} allowMotion={allowMotion} following={following} stopFollowing={stopFollowing} controls={controls} />
       <OrbitControls
         ref={controls}
         enablePan={false}
@@ -494,6 +504,9 @@ export default function Globe({ result, selected, onSelect }) {
   const controls = useRef(null)
   const markerLayer = useRef(null)
   const [help, setHelp] = useState(false)
+  const [allowMotion, setAllowMotion] = useState(false)
+  const [followedRoute, setFollowedRoute] = useState(null)
+  const stopFollowing = useCallback(() => setFollowedRoute(null), [])
   const rotation = useRef({ direction: 1, azimuthSpeed: 0, polarSpeed: 0, resumeAt: 0, gesture: null })
   const mapped = result?.hops.filter((hop) => hop.location).length ?? 0
   const originLabel = result?.sourceLabel ?? (result?.example ? 'Example origin' : 'Your IP')
@@ -507,9 +520,35 @@ export default function Globe({ result, selected, onSelect }) {
     }, ...route] : route
   }, [result])
 
+  const segments = useMemo(() => markers.slice(1).flatMap((marker, index) => {
+    const previous = markers[index]
+    const points = surfacePath(previous, marker)
+    return points ? [{
+      points,
+      angle: points[0].angleTo(points.at(-1)),
+      arrowhead: pathArrow(points),
+      number: marker.number,
+      estimated: marker.number - previous.number > 1,
+    }] : []
+  }), [markers])
+  const canFollow = allowMotion && segments.reduce((total, segment) => total + segment.angle, 0) >= followMinAngle
+  const following = canFollow && followedRoute === result
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => {
+      setAllowMotion(!preference.matches)
+      if (preference.matches) stopFollowing()
+    }
+    update()
+    preference.addEventListener('change', update)
+    return () => preference.removeEventListener('change', update)
+  }, [stopFollowing])
+
   function zoom(factor) {
     const orbit = controls.current
     if (!orbit) return
+    stopFollowing()
     pauseAfterZoom(rotation.current)
     const offset = orbit.object.position.clone().sub(orbit.target)
     const distance = Math.min(orbit.maxDistance, Math.max(orbit.minDistance, offset.length() * factor))
@@ -520,6 +559,7 @@ export default function Globe({ result, selected, onSelect }) {
   function reset() {
     const orbit = controls.current
     if (!orbit) return
+    stopFollowing()
     pauseAfterZoom(rotation.current)
     orbit.object.position.copy(viewPosition(result, markers))
     orbit.update()
@@ -542,6 +582,10 @@ export default function Globe({ result, selected, onSelect }) {
               markerLayer={markerLayer}
               controls={controls}
               rotation={rotation}
+              segments={segments}
+              allowMotion={allowMotion}
+              following={following}
+              stopFollowing={stopFollowing}
             />
           </Canvas>
         </GlobeBoundary>
@@ -554,7 +598,10 @@ export default function Globe({ result, selected, onSelect }) {
             className={`map-pin ${marker.source ? 'source' : ''} ${marker.destination ? 'destination' : ''} ${selected === marker.number ? 'active' : ''}`}
             aria-label={`${marker.source ? 'Origin' : 'Hop ' + marker.number}, ${marker.city || marker.label}`}
             aria-pressed={selected === marker.number}
-            onClick={() => onSelect(marker.number)}
+            onClick={() => {
+              stopFollowing()
+              onSelect(marker.number)
+            }}
           >
             <span className="pin-tooltip">{marker.source && result.sourceLabel ? marker.label : marker.city || marker.label}</span>
           </button>
@@ -567,6 +614,19 @@ export default function Globe({ result, selected, onSelect }) {
           <button type="button" onClick={() => zoom(1.25)} title="Zoom out" aria-label="Zoom out"><Minus size={17} /></button>
         </div>
         <button type="button" onClick={reset} title="Reset globe view" aria-label="Reset globe view"><Crosshair size={16} /></button>
+        {canFollow && (
+          <button
+            className="follow-packet"
+            type="button"
+            aria-label="Follow packet"
+            title={following ? 'Stop following' : 'Follow packet'}
+            aria-pressed={following}
+            onClick={() => setFollowedRoute(following ? null : result)}
+          >
+            {following ? <Square size={13} aria-hidden="true" /> : <ScanLine size={16} aria-hidden="true" />}
+            <span aria-hidden="true">{following ? 'Stop following' : 'Follow packet'}</span>
+          </button>
+        )}
       </div>
       {result && <div className="map-legend" aria-label={`Outbound direction from ${originLabel} through the hops to the destination IP`}>
         <span><i className="legend-origin" /> {originLabel}</span>

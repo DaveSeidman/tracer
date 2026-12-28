@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. The globe turns slowly while idle, pauses during manual orbiting, and holds its view while a route is displayed. Select **Example route** to see a sample or clear the current route with the **Clear route** button. Enter a hostname, website URL, or public IPv4 address and select **Trace route** to run a live trace. Drag the globe to rotate, use the zoom buttons, and select a marker or a hop to highlight it.
+Open http://127.0.0.1:5173. The globe turns slowly while idle, pauses during manual orbiting, and holds its view while a route is displayed. Select **Example route** to see a sample or clear the current route with the **Clear route** button. Enter a hostname, website URL, or public IPv4 address and select **Trace route** to run a live trace. Drag the globe to rotate, use the zoom buttons, and select a marker or a hop to highlight it. Select **Follow packet** on a long route for a single camera pass. Dragging or zooming releases the camera.
 
 To run the production build locally, use `npm run build` followed by `npm start`.
 
